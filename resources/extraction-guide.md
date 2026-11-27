@@ -18,6 +18,16 @@
 4. Record in `result.json`: `case_id`, both `source_id`s, DOIs, and the input
    files actually read. If a file is missing, record it as missing and
    continue with what exists — do not reconstruct it.
+5. **Paragraph coverage (exception-only).** Visit every paragraph of
+   both papers in order and keep a coverage record in
+   `/app/work/inventory.json`: counts (paragraphs visited / that yielded
+   entities / that yielded nothing) plus a missed-extraction suspect list
+   — paragraphs that yielded nothing **and** name a method, material,
+   metric, or result, one line each with the paragraph id and why it looks
+   suspicious. Paragraphs that genuinely name no entity are counted, not
+   listed one by one. No paragraph is skipped silently — review checklist
+   R1 re-checks the suspect list, and a suspect paragraph is re-read once
+   before it is cleared.
 
 ## 1. Entity extraction — 抽得准
 
@@ -33,10 +43,40 @@
   (`authors_own` / `cited_other` / `unknown`). A cited-other claim is never
   presented as the paper's own result.
 - Researchers: only people named as authors or explicitly named in the text.
-  Do not infer co-authors from a citation string.
+  Do not infer co-authors from a citation string. A researcher named only
+  in the manifest author list gets a node **only if some paragraph of that
+  paper names them** (title/author paragraph) — cite that paragraph and its
+  quote. If no paragraph names them, create no researcher node and record
+  it in `unreported` ("authors named in the manifest only, not in the
+  paper text"); never borrow an unrelated paragraph's quote as evidence
+  for a researcher node.
 - Conclusions: a conclusion node states a claim **as the paper states it**,
   with its condition attached on the edge (`condition` field), never as a
   context-free fact.
+
+**Worked extraction (SAMPLE — invented paragraph, not a real paper).**
+Paragraph `x-p1`: "We applied high-performance liquid chromatography
+(HPLC) to river water sample R1; HPLC separated the target compound with
+94% recovery." Nodes: `method` "high-performance liquid chromatography
+(HPLC)" (quote = the sentence, `paragraph_id` x-p1); `material` "river
+water sample R1"; `metric` "recovery" (94% is a value, not a node — the
+value lives on the edge's `condition`/evidence, not as its own node);
+`conclusion` "HPLC separated the target compound with 94% recovery on
+sample R1". Edges: `method —uses→ material` is **wrong** here (the method
+was applied *to* the sample, not *using* the sample) — correct edges are
+`method —applies_to→ material` and `method —produces→ conclusion`
+(condition "sample R1, river water; metric recovery 94%"). Note what is
+*not* a node: "94%" alone, "the target compound" without a name (too
+vague to be an entity — record it in `unreported` as unnamed), and the
+abbreviation "HPLC" on its own (it is an alias of the method node, listed
+in `merge_log` with basis "paper defines abbreviation in this paragraph").
+- **Type coverage.** After extraction, check per paper that every one of
+  the six types that the paper actually uses is represented (see
+  `summarize_graph.py` `coverage_by_source`). A type that is absent must
+  have a reason recorded in `unreported` ("paper 1 names no metric" is a
+  finding; a missing type with no reason is an incomplete extraction).
+  Re-read the paper once for each absent type before concluding it is
+  really absent.
 
 ## 2. Relation extraction — 连得对
 
@@ -111,3 +151,56 @@
   that paper 1 or paper 2 says so.
 - Unreported items and source-internal conflicts stay in `unreported`
   verbatim — they are part of the deliverable, not a failure to hide.
+
+## 7. Cross-paper comparisons — same metric, different papers
+
+When both papers report a value for what looks like the same metric,
+decide explicitly — never silently compare, never silently combine.
+Decide in this order, and write the test down in the `reason`:
+
+1. **Same defined object?** Same sample / model instance / dataset id, or
+   the papers state it is the same object. If not — `incomparable`.
+2. **Same metric definition?** Same quantity, same unit, same way of
+   measuring. If not — `incomparable`.
+3. **Same stated conditions?** Same setting the papers state (matrix,
+   concentration, instrument, …). If not — `incomparable`.
+4. All three match and the values differ — `conflicting`. All three match
+   and the values agree — `comparable`.
+
+`incomparable` is a verdict for a **named** mismatch at step 1, 2, or 3 —
+never a default for "not sure". If the three tests cannot be run because
+the papers do not state the object, metric, or conditions, say so in the
+reason and keep the pair in `unreported` as undecided — do not call it
+`incomparable` to close the question.
+
+- **Stated comparison beats derived comparison.** When one paper
+  explicitly compares its result against the other paper's stated result
+  ("unlike the 92% reported by … for the same sample"), that statement is
+  itself the evidence for a `compares` / `outperforms` / `contradicts`
+  edge between the two papers — quote the stating paper; no `comparisons`
+  verdict is needed first. A comparison the agent derives on its own from
+  two values needs a `comparable` verdict first (steps 1–3 above).
+- Record one entry in the graph's `comparisons` array (optional field in
+  `resources/schema.json`):
+  `{"metric": "...", "value_a": "...", "source_a": "<source_id>/<paragraph_id>",
+  "value_b": "...", "source_b": "<source_id>/<paragraph_id>",
+  "verdict": "comparable | incomparable | conflicting", "reason": "..."}`.
+- **comparable** — same defined object, same metric, same stated
+  conditions; the two values may then be compared in a query answer, with
+  both values and both sources quoted.
+- **incomparable** — different sample / model instance / dataset /
+  conditions / metric definition. The values are recorded side by side and
+  **not** compared, **not** combined, and **not** a contradiction. Also
+  record the pair in `do_not_merge` and `unreported`.
+- **conflicting** — same defined object, same metric, same stated
+  conditions, different values. Only then add a `contradicts` edge between
+  the two conclusion nodes, with both quotes as evidence, and record the
+  conflict in `do_not_merge` as well. "Different numbers" alone is never
+  enough — the object, metric, and conditions must all match.
+- A paper that explicitly states its result differs from the other paper's
+  is a `conflicting` verdict with the stating paper as the evidence source
+  for the `contradicts` edge.
+- Worked example (SAMPLE, invented): `examples/cross-paper-example.md` —
+  a third paper re-measures the same sample and reports a different
+  recovery, showing a merge, a do-not-merge, and a justified `contradicts`
+  edge in one incremental update.
