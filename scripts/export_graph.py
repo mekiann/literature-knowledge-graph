@@ -69,6 +69,14 @@ def main():
         lines.append(f"- {u}")
     if not g.get("unreported"):
         lines.append("- (none recorded)")
+    lines += ["", "## Cross-paper comparisons (same metric, both values, explicit verdict)", ""]
+    for c in g.get("comparisons", []):
+        lines.append(f"- {c.get('metric','')} | A: {c.get('value_a','')} "
+                     f"({c.get('source_a','')}) | B: {c.get('value_b','')} "
+                     f"({c.get('source_b','')}) | verdict: {c.get('verdict','')} | "
+                     f"reason: {c.get('reason','')}")
+    if not g.get("comparisons"):
+        lines.append("- (none recorded)")
     lines += ["", "_Positions are organiser JATS paragraph ids, not PDF page numbers. "
               "No PDF page numbers exist in this package._", ""]
     with open(f"{args.out_dir}/graph.md", "w", encoding="utf-8") as f:
