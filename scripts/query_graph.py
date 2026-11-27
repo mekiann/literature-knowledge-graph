@@ -7,8 +7,8 @@ Usage:
 
 Query kinds (all executed against the graph JSON, never against raw text):
   neighbors   {node_label, relation?}  -- edges incident to the node, with evidence
-  by_type     {type}                   -- all nodes of an entity type
-  by_relation {relation}               -- all edges of a relation type
+  by_type     {type, source_id?}       -- all nodes of an entity type, optionally one paper only
+  by_relation {relation, source_id?}   -- all edges of a relation type, optionally one paper's evidence only
   path        {from_label, to_label}   -- shortest path (<=3 hops) between two nodes
   evidence    {node_label}             -- the node's own source binding + incident edges
   compare     {label_a, label_b}       -- what each paper says about two candidate
@@ -18,6 +18,9 @@ Every query result records: the subgraph (nodes + edges found), the supporting
 evidence (source_id + paragraph_id + quote per edge/node), and an explicit
 "unanswerable" note when the graph cannot answer the question -- a query with
 no result is reported as unanswered, never filled in from general knowledge.
+Edges with strength "inferred_weak" NEVER answer a query: they are excluded
+from every result and listed per query as "weak_edges_excluded", so a weak
+link can never silently support an answer.
 Only Python standard library is used. Deterministic output (sorted ids).
 """
 import argparse
@@ -68,7 +71,18 @@ def run_query(q, graph):
     kind = q.get("kind")
     out = {"id": q.get("id"), "kind": kind, "question": q.get("question", ""),
            "nodes": [], "edges": [], "evidence": [], "answer": "",
-           "unanswerable": ""}
+           "unanswerable": "", "weak_edges_excluded": []}
+
+    def split_weak(es):
+        """Drop inferred_weak edges: they never answer a query. Returns
+        (strong edges, excluded weak edge ids)."""
+        strong = [e for e in es if e.get("strength") != "inferred_weak"]
+        excluded = sorted(e.get("id") for e in es
+                          if e.get("strength") == "inferred_weak" and e.get("id"))
+        if excluded:
+            out["weak_edges_excluded"] = sorted(
+                set(out["weak_edges_excluded"]) | set(excluded))
+        return strong
 
     def collect(ns, es):
         out["nodes"] = sorted((node_view(n) for n in ns), key=lambda d: d["id"] or "")
@@ -91,28 +105,43 @@ def run_query(q, graph):
         rel = q.get("relation")
         es = [e for e in edges if (e.get("source") == n["id"] or e.get("target") == n["id"])
               and (not rel or e.get("relation") == rel)]
-        ns = [by_id[e["source"]] for e in es] + [by_id[e["target"]] for e in es] + [n]
+        es = split_weak(es)
+        ns = [by_id[e[s]] for e in es for s in ("source", "target")
+              if e.get(s) in by_id] + [n]
         ns = [x for x in {x["id"]: x for x in ns if x.get("id") in by_id}.values()]
         collect(ns, es)
         out["answer"] = f"{len(es)} edge(s) incident to '{n['label']}'."
         if not es:
             out["unanswerable"] = (f"Node '{n['label']}' exists but has no incident edges; "
                                    "no relation can be reported for it.")
+            if out["weak_edges_excluded"]:
+                out["unanswerable"] += (f" {len(out['weak_edges_excluded'])} weak edge(s) "
+                                        "were excluded and never answer a query.")
     elif kind == "by_type":
-        ns = [n for n in nodes if n.get("type") == q.get("type")]
+        ns = [n for n in nodes if n.get("type") == q.get("type")
+              and (not q.get("source_id") or n.get("source_id") == q.get("source_id"))]
         collect(ns, [])
-        out["answer"] = f"{len(ns)} node(s) of type '{q.get('type')}'."
+        out["answer"] = f"{len(ns)} node(s) of type '{q.get('type')}'" + (
+            f" from '{q.get('source_id')}'." if q.get("source_id") else ".")
         if not ns:
-            out["unanswerable"] = f"No nodes of type '{q.get('type')}' in the graph."
+            out["unanswerable"] = f"No nodes of type '{q.get('type')}' in the graph" + (
+                f" from '{q.get('source_id')}'." if q.get("source_id") else ".")
     elif kind == "by_relation":
-        es = [e for e in edges if e.get("relation") == q.get("relation")]
-        ns = [by_id[e[s]] for e in es for s in ("source", "target") if e.get(s) in by_id]
+        es = [e for e in edges if e.get("relation") == q.get("relation")
+              and (not q.get("source_id")
+                   or (e.get("evidence") or {}).get("source_id") == q.get("source_id"))]
+        es = split_weak(es)
+        ns = [by_id[e[s]] for e in es for s in ("source", "target")
+              if e.get(s) in by_id]
         ns = list({x["id"]: x for x in ns}.values())
         collect(ns, es)
-        out["answer"] = f"{len(es)} edge(s) with relation '{q.get('relation')}'."
+        out["answer"] = f"{len(es)} edge(s) with relation '{q.get('relation')}'" + (
+            f" evidenced by '{q.get('source_id')}'." if q.get("source_id") else ".")
         if not es:
-            out["unanswerable"] = (f"No '{q.get('relation')}' relation in the graph; "
-                                   "do not infer one from co-occurrence.")
+            out["unanswerable"] = (f"No '{q.get('relation')}' relation in the graph"
+                                   + (f" evidenced by '{q.get('source_id')}'"
+                                      if q.get("source_id") else "")
+                                   + "; do not infer one from co-occurrence.")
     elif kind == "path":
         a = find_nodes(nodes, q.get("from_label", ""))
         b = find_nodes(nodes, q.get("to_label", ""))
@@ -122,6 +151,8 @@ def run_query(q, graph):
             return out
         adj = {}
         for e in edges:
+            if e.get("strength") == "inferred_weak":
+                continue  # a path must not route through a weak edge
             adj.setdefault(e.get("source"), []).append(e)
             adj.setdefault(e.get("target"), []).append(e)
         prev, seen = {a[0]["id"]: None}, deque([a[0]["id"]])
@@ -137,6 +168,38 @@ def run_query(q, graph):
                     seen.add(nxt)
                     prev[nxt] = (cur, e)
         if not found:
+            # Was there a path using weak edges only? Report it as excluded,
+            # not as a connection.
+            adj_all = {}
+            for e in edges:
+                adj_all.setdefault(e.get("source"), []).append(e)
+                adj_all.setdefault(e.get("target"), []).append(e)
+            prev_w, seen_w = {a[0]["id"]: None}, deque([a[0]["id"]])
+            found_w = None
+            while seen_w:
+                cur = seen_w.popleft()
+                if cur == b[0]["id"]:
+                    found_w = cur
+                    break
+                for e in adj_all.get(cur, []):
+                    nxt = e.get("target") if e.get("source") == cur else e.get("source")
+                    if nxt and nxt not in seen_w:
+                        seen_w.add(nxt)
+                        prev_w[nxt] = (cur, e)
+            if found_w is not None:
+                weak_on_path, cur = [], found_w
+                while prev_w[cur] is not None:
+                    p, e = prev_w[cur]
+                    if e.get("strength") == "inferred_weak" and e.get("id"):
+                        weak_on_path.append(e["id"])
+                    cur = p
+                out["weak_edges_excluded"] = sorted(set(weak_on_path))
+                out["unanswerable"] = (f"No path using evidenced edges between "
+                                       f"'{a[0]['label']}' and '{b[0]['label']}'; the "
+                                       "only connection uses weak (inferred_weak) edges "
+                                       f"{sorted(set(weak_on_path))}, which never answer "
+                                       "a query.")
+                return out
             out["unanswerable"] = (f"No path (<= any length, searched whole graph) between "
                                    f"'{a[0]['label']}' and '{b[0]['label']}'; the graph "
                                    "does not connect them.")
@@ -147,6 +210,7 @@ def run_query(q, graph):
             path_edges.append(e)
             cur = p
         path_edges.reverse()
+        path_edges = split_weak(path_edges)
         ns = [by_id[e[s]] for e in path_edges for s in ("source", "target") if e.get(s) in by_id]
         ns = list({x["id"]: x for x in ns}.values())
         collect(ns, path_edges)
@@ -215,8 +279,11 @@ def main():
               "supply a real queries.json for case queries.", file=sys.stderr)
     results = [run_query(q, graph) for q in queries]
     answered = sum(1 for r in results if not r["unanswerable"])
+    weak_excluded = sorted({eid for r in results
+                            for eid in r.get("weak_edges_excluded", [])})
     doc = {"graph": args.graph, "queries_run": len(results),
            "answered": answered, "unanswered": len(results) - answered,
+           "weak_edges_excluded": weak_excluded,
            "results": results}
     with open(args.out, "w", encoding="utf-8") as f:
         f.write(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
