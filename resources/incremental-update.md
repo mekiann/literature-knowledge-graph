@@ -42,3 +42,8 @@ for a different object and never renumbered.
 ```json
 {"change_log": [{"date": "2026-11-26", "change": "Added paper 3 (source_id …): 6 nodes, 5 edges, 1 merge (…), 1 do-not-merge (…)", "query_effect": "q3 answer unchanged; q1 gained 2 edges"}]}
 ```
+
+Worked example of a full incremental update — including a merge, a
+do-not-merge, and a justified `contradicts` edge — is
+`examples/cross-paper-example.md` (fixtures
+`examples/sample-graph-v2.json`, `examples/sample-queries-v2.json`).
