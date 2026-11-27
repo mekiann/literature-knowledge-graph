@@ -3,11 +3,12 @@
 ## Input (SAMPLE — invented by the builder; see `sample-input.json`)
 
 Two tiny fake papers. Paper A (`sample-paper-a`, DOI `10.0000/sample-a`):
-"a-p1: We study river water samples from Site R1. The method used is column
-chromatography (CC)." / "a-p2: Column chromatography (CC) separated the
-target compound with 92% recovery on sample R1." Paper B
-(`sample-paper-b`, DOI `10.0000/sample-b`): soil samples from Site S2, same
-method term, 71% recovery on sample S2.
+"a-p0: Authors: A. Sample and B. Test." / "a-p1: We study river water
+samples from Site R1. The method used is column chromatography (CC)." /
+"a-p2: Column chromatography (CC) separated the target compound with 92%
+recovery on sample R1." Paper B (`sample-paper-b`, DOI `10.0000/sample-b`):
+"b-p0: Author: C. Demo." / soil samples from Site S2, same method term,
+71% recovery on sample S2.
 
 ## Call
 
@@ -21,7 +22,10 @@ python3 scripts/export_graph.py --graph examples/sample-graph.json --out-dir /tm
 
 Validation: `{"nodes": 8, "edges": 4, "merge_log_entries": 1,
 "do_not_merge_entries": 3, "errors": [], "warnings": ["W2: identical quote
-used by 2 nodes … (x3)"], "status": "pass"}` — exit 0.
+used by 2 nodes … (x1)"], "status": "pass"}` — exit 0. (v1.2 fix:
+researcher nodes now cite the author paragraph — "a-p0: Authors: A. Sample
+and B. Test." — instead of borrowing an unrelated paragraph's quote; see
+extraction-guide §1.)
 
 Queries: 3 run, 2 answered, 1 unanswered.
 
