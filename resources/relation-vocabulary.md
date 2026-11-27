@@ -37,3 +37,49 @@
 - `strength`: `direct_quote` (the quote states the relation) or
   `paraphrase_supported` (the quote directly entails it). `inferred_weak`
   edges are flagged in validation output and must never answer a query.
+
+## One example per relation (SAMPLE — invented sentences, not from any real paper)
+
+Each line shows the relation, the direction, and the minimum evidence the
+quote must carry. Use these as pattern checks when labelling an edge, not
+as quotations to copy into a graph.
+
+- `uses` — "We used column chromatography (CC) to separate the target
+  compound." Subject = the work/method doing the using; object = the method
+  or material used.
+- `compares` — "Recovery by CC (92%) and by HPLC (94%) is shown in Table 2."
+  Both objects named in one comparison; no winner stated.
+- `outperforms` — "HPLC gave 94% recovery on sample R1, higher than the 92%
+  by CC on the same sample." Winner → loser; condition must carry metric
+  (recovery) + sample (R1) — without them this is `compares`, not
+  `outperforms`.
+- `underperforms` — "CC gave 92% recovery on sample R1, lower than the 94%
+  by HPLC on the same sample." Loser → winner; same condition rule.
+- `supports` — "These results support the conclusion that CC is suitable
+  for river water samples." The quote must state the link; a result merely
+  sitting next to a conclusion does not support it.
+- `contradicts` — "Our 85% recovery on sample R1 contradicts the 92%
+  reported by Sample et al. for the same sample." Either the paper says so,
+  or the same object/metric/conditions test (extraction-guide §7) is met
+  with both values quoted.
+- `measures` — "Recovery was measured by peak-area ratio against a standard."
+  Subject = the method/metric doing the measuring; object = what is measured.
+- `reports` — "We report a 92% recovery for the target compound on sample
+  R1." Subject = researcher/paper; object = the conclusion or metric stated.
+- `applies_to` — "CC was applied to river water samples from Site R1."
+  Subject = method/task; object = the material or domain it was applied to.
+- `is_a` — "Column chromatography is a separation method." A definition in
+  the paper, not a textbook fact supplied by the model.
+- `authored_by` — author list in the manifest: paper → researcher. Evidence
+  is the manifest entry, quoted as the author list, not a paragraph claim.
+- `cites` — "Sample et al. (2024) first reported CC separation of this
+  compound." Subject = the citing paper; object = the cited paper or claim.
+- `defines` — "Column chromatography (hereafter CC) was used throughout."
+  The paragraph that introduces the abbreviation is the merge basis.
+- `produces` — "CC separated the target compound with 92% recovery."
+  Subject = method/material; object = the material, metric value, or
+  conclusion it yields. The value belongs on the edge (`condition`), not
+  as a node.
+- `requires` — "The method requires a filtered sample before injection."
+  Subject = the task/method; object = the precondition. "Requires" must be
+  stated, not inferred from a method merely using something (that is `uses`).
