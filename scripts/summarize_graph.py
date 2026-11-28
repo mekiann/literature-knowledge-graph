@@ -9,17 +9,45 @@ into result.json ("metrics") and that a reviewer can recompute from
 graph.json alone -- this is the Skill's gain/coverage evidence: counts per
 paper, per entity type and per relation, evidence-strength distribution,
 evidence completeness, merge / do-not-merge / comparison verdicts, and
-query outcomes. It measures the graph, it never judges the papers.
+query outcomes. It also reports the two new v1.3 evidence checks
+mechanically: nodes whose quote does not contain their label/alias
+(validator W6) and edges missing condition/strength (validator E10).
+It measures the graph, it never judges the papers.
 
 Only Python standard library is used. Exit code 0 on success, 2 on
 unreadable input.
 """
 import argparse
 import json
+import re
 import sys
 from collections import Counter
 
 ENTITY_TYPES = ["researcher", "material", "method", "task", "metric", "conclusion"]
+
+# Same normaliser as validate_graph.py W6: keep the two in sync.
+W6_STOPWORDS = {"a", "an", "the", "of", "on", "in", "for", "to", "and",
+                "with", "by", "from", "at", "as", "is", "are", "was", "were"}
+
+
+def quote_tokens(s):
+    toks = []
+    for t in re.sub(r"[^a-z0-9]+", " ", str(s).lower()).split():
+        if t in W6_STOPWORDS:
+            continue
+        if len(t) > 3 and t.endswith("s") and not t.endswith("ss"):
+            t = t[:-1]
+        toks.append(t)
+    return set(toks)
+
+
+def label_in_quote(label, aliases, quote):
+    qt = quote_tokens(quote)
+    for cand in [label] + list(aliases or []):
+        lt = quote_tokens(cand)
+        if lt and lt <= qt:
+            return True
+    return False
 
 
 def main():
@@ -75,6 +103,17 @@ def main():
                       if isinstance(e, dict) and bound(e, e.get("evidence") or {}))
     edges_conditioned = sum(1 for e in edges
                             if isinstance(e, dict) and e.get("condition"))
+    edges_missing_condition = sorted(e.get("id") for e in edges
+                                     if isinstance(e, dict) and "condition" not in e)
+    edges_missing_strength = sorted(e.get("id") for e in edges
+                                    if isinstance(e, dict) and "strength" not in e)
+    # v1.3: nodes whose quote does not contain their label/alias (W6).
+    quote_label_mismatch = sorted(n.get("id") for n in nodes
+                                  if isinstance(n, dict) and n.get("label")
+                                  and n.get("quote")
+                                  and not label_in_quote(n["label"],
+                                                         n.get("aliases"),
+                                                         n["quote"]))
     weak_edges = [e.get("id") for e in edges
                   if isinstance(e, dict) and e.get("strength") == "inferred_weak"]
 
@@ -96,6 +135,9 @@ def main():
         "evidence_bound_nodes": f"{nodes_bound}/{len(nodes)}",
         "evidence_bound_edges": f"{edges_bound}/{len(edges)}",
         "edges_with_condition": f"{edges_conditioned}/{len(edges)}",
+        "edges_missing_condition": edges_missing_condition,
+        "edges_missing_strength": edges_missing_strength,
+        "nodes_quote_label_mismatch": quote_label_mismatch,
         "weak_edges_never_answer_queries": weak_edges,
         "orphan_nodes_no_incident_edge": orphan_nodes,
         "merge_log_entries": len(g.get("merge_log", [])),
