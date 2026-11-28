@@ -66,10 +66,24 @@ on it.
   verbatim quote (≤400 chars). **Positions are organiser JATS paragraph
   ids, never PDF page numbers** — this package has no PDF page numbers, so
   never write "p. 1" / "page 1" or any invented page.
+- **The quote must contain the node.** A node's quote is the evidence that
+  the entity is named in that paragraph, so the label (or one of its
+  listed aliases) must appear in the quote — the validator flags a
+  mismatch as W6 and `summarize_graph.py` lists it in
+  `nodes_quote_label_mismatch`. If the quote does not contain the label,
+  either the quote is from the wrong paragraph (fix it) or the label is
+  misworded (fix the label) — never keep a borrowed quote. `voice` is
+  required on every node (`authors_own` / `cited_other` / `unknown`; use
+  `unknown` only when the text gives no clue, never leave it blank) —
+  the validator rejects a missing `voice` (E2) or an invalid value (E3).
 - Every edge carries a `condition` (dataset / sample / metric / setting as
   stated; empty string only if the source states none) and a `strength`
   (`direct_quote` / `paraphrase_supported` / `inferred_weak`; weak edges
-  never answer a query).
+  never answer a query). Both fields are required — the validator rejects
+  a missing `condition` / `strength` or an invalid `strength` (E10), and
+  rejects an `outperforms` / `underperforms` edge with an empty
+  `condition` (a bare "better" with no metric/sample/setting is not an
+  `outperforms` claim: downgrade it to `compares`).
 - Keep the graph in `/app/work/graph.json` following
   `resources/schema.json`. Save it after extraction, before querying — a
   partial graph is a valid intermediate deliverable.
@@ -117,10 +131,17 @@ there is no silent default (rules in `resources/extraction-guide.md` §3):
 
 ```bash
 python3 scripts/validate_graph.py --graph /app/work/graph.json --manifest corpus-manifest.json --out /app/work/validation.json
-# fix every error (exit code 1) before proceeding; warnings are reviewed, not ignored
+# fix every error (exit code 1) before proceeding; warnings are reviewed, not ignored.
+# New in v1.3: E10 (edge missing condition/strength, invalid strength, or
+# outperforms/underperforms with empty condition), E11 (a stored query cites
+# a node/edge id that does not exist), E2/E3 (node voice missing or invalid),
+# W6 (a node quote that does not contain its label/alias — fix the quote or
+# the label, or record why in change_log), W8 (empty merge_log or
+# do_not_merge in a two-paper graph — re-check the alias candidates).
 python3 scripts/summarize_graph.py --graph /app/work/graph.json --out /app/work/metrics.json
 # metrics are the verifiable evidence for the graph: per-paper coverage,
-# evidence completeness, strength distribution, merge/do-not-merge counts
+# evidence completeness, strength distribution, merge/do-not-merge counts,
+# plus nodes_quote_label_mismatch (W6) and edges missing condition/strength
 ```
 
 Then run the **targeted second-pass content review** in
@@ -242,7 +263,11 @@ the same queries, and record what changed in `change_log`.
 
 ## Self-check (before reporting done)
 
-1. `validate_graph.py` exits 0 (no errors).
+1. `validate_graph.py` exits 0 (no errors — including the v1.3 checks
+   E10/E11 and the voice checks E2/E3), and every warning was reviewed:
+   a W6 quote-label mismatch was fixed or recorded with its reason in
+   `change_log`; a W8 empty-log warning sent the agent back to the alias
+   candidates.
 2. Targeted second-pass review (`resources/review-checklist.md` R1–R7)
    run with the papers open — priority checks (query-answering edges,
    high-risk relations, all alignment decisions) fully re-read, the rest
@@ -252,13 +277,15 @@ the same queries, and record what changed in `change_log`.
 3. ≥3 queries executed; each has an answer or an explicit `unanswerable`;
    no answer cites a weak (`inferred_weak`) edge — enforced by
    `query_graph.py` (weak edges are excluded from answers) and by
-   validator check E9.
+   validator check E9 — and every node/edge id a stored query cites
+   exists in `graph.json` (validator E11).
 4. Every node/edge has `source_id` + `paragraph_id` + quote; no paragraph
    id looks like a page number; paper 1's DOI/title/authors appear nowhere
    on paper 2's nodes.
 5. `merge_log` and `do_not_merge` are both non-empty in a two-paper case
    (if either is empty, re-check the alias candidates — an empty log usually
-   means the check was skipped, not that there was nothing to decide).
+   means the check was skipped, not that there was nothing to decide;
+   the validator warns W8 on this).
    Every cross-paper same-metric value pair has a `comparisons` entry.
 6. `metrics.json` exists and was copied into `result.json` (`metrics`).
 7. `result.json` exists under `/app/output/` with `case_id` and an honest
