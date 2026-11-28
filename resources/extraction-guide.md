@@ -41,7 +41,16 @@
   `source_id` (its own paper), `paragraph_id` (JATS id, e.g. `s2-p4`),
   `quote` (≤400 chars, verbatim, containing the entity), `voice`
   (`authors_own` / `cited_other` / `unknown`). A cited-other claim is never
-  presented as the paper's own result.
+  presented as the paper's own result. `voice` is required — use
+  `unknown` when the text gives no clue, never leave it blank (the
+  validator rejects a missing or invalid `voice`, E2/E3).
+- **The quote must contain the label.** The quote is the evidence that
+  this paragraph names this entity: the label (or one of the node's
+  listed aliases) must appear in the quote. A node whose quote does not
+  contain its label is flagged by the validator (W6) — usually a quote
+  borrowed from another paragraph. Fix the quote (use the paragraph that
+  actually names the entity) or fix the label; if neither is possible
+  the node goes, recorded in `change_log`.
 - Researchers: only people named as authors or explicitly named in the text.
   Do not infer co-authors from a citation string. A researcher named only
   in the manifest author list gets a node **only if some paragraph of that
@@ -204,3 +213,40 @@ reason and keep the pair in `unreported` as undecided — do not call it
   a third paper re-measures the same sample and reports a different
   recovery, showing a merge, a do-not-merge, and a justified `contradicts`
   edge in one incremental update.
+
+## 8. Hard cases — worked decisions (SAMPLE, invented paragraphs)
+
+These are the decisions that most often lose points: a comparison with
+no metric, a borrowed result reported as the paper's own, and an alias
+the text does not settle. Each shows the wrong move and the right one.
+
+**Case A — "better" with no metric is not `outperforms`.**
+Paragraph `y-p3` (paper Y): "Method M2 performed better than M1 on our
+samples." Wrong: an `outperforms` edge M2 → M1 with an empty `condition`
+(the validator now rejects this, E10). Right: a `compares` edge M2 →
+M1, `condition` "samples as stated, no metric named", `strength`
+`direct_quote` — and record in `unreported` that no metric or numeric
+comparison is stated. Only if another paragraph of the same paper names
+the metric, the samples, and the values does the edge become
+`outperforms` with that `condition` filled in.
+
+**Case B — another paper's result is `cited_other`, never the paper's own.**
+Paragraph `y-p4` (paper Y): "Sample et al. reported 92% recovery for
+this compound." The conclusion node "92% recovery (Sample et al.)" gets
+`voice: cited_other` and its evidence is `y-p4` — paper Y's paragraph,
+not paper A's. Wrong: `voice: authors_own`, or an edge claiming paper Y
+*produces* that 92%. Right: no `produces` edge from paper Y's method to
+this conclusion; if paper Y later measures the same compound itself,
+that is a separate conclusion node with `voice: authors_own` and its own
+paragraph, and the two values get a `comparisons` entry (§7).
+
+**Case C — an alias the text does not settle stays separate (F7).**
+Paper Y writes "CC" in one paragraph and "column chromatography" in
+another, but never defines the abbreviation and never uses both forms
+for one object in the same paragraph. Wrong: merging them because "they
+must be the same method" — that is guessing. Right: two nodes (or one
+node only if the paragraphs clearly describe one object — they do not
+here), no `merge_log` entry, and an `unreported` entry: "possible alias,
+undecided — 'CC' vs 'column chromatography' in paper Y, kept separate;
+the text defines no abbreviation". A human reviewer decides later; the
+graph does not guess.
