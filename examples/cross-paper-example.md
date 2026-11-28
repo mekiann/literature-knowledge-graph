@@ -35,7 +35,7 @@ Paper C's unexplained discrepancy ("why 85% and not 92%?") is recorded in
 ```bash
 python3 scripts/validate_graph.py --graph examples/sample-graph-v2.json
 # -> exit 0, status pass, 11 nodes / 7 edges, 2 merge-log / 5 do-not-merge /
-#    1 comparisons entries, 0 errors, 3 warnings (W2: identical quotes in the
+#    1 comparisons entries, 0 errors, 1 warning (W2: identical quotes in the
 #    tiny sample — the same sentence legitimately evidences several nodes)
 python3 scripts/summarize_graph.py --graph examples/sample-graph-v2.json
 # -> 11 nodes / 7 edges; nodes by source A 4 / B 4 / C 3; edges by relation
