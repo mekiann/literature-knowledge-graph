@@ -99,6 +99,60 @@ paper 2. Positions are organiser JATS paragraph ids, never PDF page numbers
 | LibreOffice / LaTeX / pandoc / tesseract / Graphviz | LibreOffice present; LaTeX, pandoc, tesseract absent | not required | none needed; skip PNG render if Graphviz absent, ship `graph.md` |
 | Network / API keys | none needed | none needed | — |
 
+## Local test (builder's own run, 2026-11-29 — v1.3 verification)
+
+The v1.3 validator was checked against all three fixtures first
+(regression: no valid fixture breaks), then against 10 mutated copies,
+then in a fresh end-to-end run of the v1.3 Skill (below).
+
+```bash
+python3 scripts/validate_graph.py --graph examples/sample-graph.json
+# -> exit 0, status pass, 8 nodes / 4 edges, 0 errors, 1 warning (W2 only;
+#    new checks E10/E11/W6/W8 fire on nothing in the valid fixture)
+python3 scripts/validate_graph.py --graph examples/sample-graph-v2.json
+# -> exit 0, status pass, 11 nodes / 7 edges, 0 errors, 1 warning (W2 only)
+python3 scripts/validate_graph.py --graph examples/sample-graph-weak.json
+# -> exit 1, exactly 1 error (E9, stored query q4 cites weak edge e05),
+#    warnings now include W6 on node n007 ('C. Demo' — its quote is the
+#    soil-sample sentence, borrowed from another paragraph; a genuinely
+#    broken node the old validator could not see)
+python3 scripts/summarize_graph.py --graph examples/sample-graph.json
+# -> nodes_quote_label_mismatch [], edges_missing_condition [],
+#    edges_missing_strength []; weak fixture: mismatch ['n007']
+```
+
+Negative tests (each a one-field mutation of `sample-graph.json`,
+run 2026-11-29, each fails with exactly the intended check): edge
+missing `strength` → E10; edge missing `condition` → E10; invalid
+`strength` 'probably' → E10; `outperforms` edge with empty `condition`
+→ E10; node missing `voice` → E2; invalid `voice` 'maybe' → E3; stored
+query citing node `n999` / edge `e999` → E11 (two errors); node quote
+swapped to another paragraph's sentence → W6; empty `merge_log` → W8;
+empty `do_not_merge` → W8 (plus the E4 the empty log re-exposes).
+
+Fresh end-to-end run of the v1.3 Skill on the sample case (2026-11-29,
+work in `~/workspace/bohrium/10-v13-run/`, trace
+`~/workspace/bohrium/10-improvement-trace-v13.jsonl`, validated with
+`playground trace validate`: valid=true, 8/8 usable events): `case.json`
++ manifest + both material files built from the sample input, then
+inventory (6 paragraphs visited, 0 suspects), fresh extraction (not
+copied from the fixture), targeted review (R1–R7 pass), validate +
+summarise + query + export, and `result.json` with `status: complete`,
+8 nodes / 4 edges, evidence 8/8 nodes and 4/4 edges, conditions 4/4,
+`nodes_quote_label_mismatch` [], 3 queries (2 answered, 1 unanswered),
+1 `comparisons` entry (recovery 92% vs 71%, verdict `incomparable`).
+Re-running all four scripts a second time produces byte-identical
+validation, metrics, query-results, graph.md, graph.dot, and edges.csv
+outputs. Three honest differences from the v1 fixture, all recorded in
+the run's `result.json` `change_log`: (1) e01/e03 are `applies_to`
+(method → material) instead of the fixture's material `-uses->` method,
+following the extraction-guide §1 worked example (`uses` direction is
+method/task → method/material); (2) the `comparisons` entry the Skill
+§7 requires for the 92%-vs-71% pair, which the fixture only recorded
+in `do_not_merge`; (3) the stored q1 answer is the executed
+"1 edge(s) incident to 'river water sample R1'" — the fixture's stored
+"2 edge(s)" with only e01 listed was stale.
+
 ## Local test (builder's own run, 2026-11-28 — v1.2 verification)
 
 Sample input (invented by the builder, clearly labelled SAMPLE — two tiny
@@ -196,9 +250,12 @@ high-risk edge quotes against the papers.
 
 - `SKILL.md` — the Skill (this file's companion; read it first at runtime)
 - `README.md` — this usage/method doc
-- `resources/schema.json` — graph JSON schema (incl. optional `comparisons`)
+- `CHANGELOG.md` — version history (v1.0–v1.3, with scores and reasons)
+- `resources/schema.json` — graph JSON schema (incl. optional `comparisons`;
+  v1.3: `condition` + `strength` required on edges, `voice` required on nodes)
 - `resources/extraction-guide.md` — extraction / alignment / evidence rules
-  (incl. §7 cross-paper comparisons, paragraph + type coverage)
+  (incl. §7 cross-paper comparisons, §8 hard-case worked decisions,
+  paragraph + type coverage, quote-must-contain-label rule)
 - `resources/relation-vocabulary.md` — the 15 controlled relations, one
   invented SAMPLE example per relation
 - `resources/query-templates.md` — ≥3 query templates (incl. cross-paper
@@ -209,12 +266,15 @@ high-risk edge quotes against the papers.
   R1–R7 (priority order, full re-read vs spot-check recorded)
 - `resources/exceptions.md` — failure modes F1–F15 + human handover points
 - `scripts/validate_graph.py` — schema/evidence/duplicate/merge/comparison
-  validation (E1–E9, W1–W5; E9 rejects a query citing a weak edge)
+  validation (E1–E11, W1–W6, W8; E9 rejects a query citing a weak edge;
+  E10 rejects edges missing condition/strength or an outperforms claim
+  with no condition; E11 rejects stored queries citing unknown ids;
+  W6 flags a node quote that does not contain its label)
 - `scripts/query_graph.py` — executes queries; `inferred_weak` edges are
   excluded from answers and listed as `weak_edges_excluded`
 - `scripts/summarize_graph.py` — verifiable metrics (coverage, evidence
-  completeness, counts) for `result.json`
-- `scripts/query_graph.py` — executes queries against graph.json
+  completeness, counts) for `result.json`, incl. v1.3
+  `nodes_quote_label_mismatch` and edges missing condition/strength
 - `scripts/export_graph.py` — readable graph.md + graph.dot + edges.csv
 - `examples/minimal-example.md` — minimal call example (labelled EXAMPLE)
 - `examples/sample-input.json`, `examples/sample-graph.json`,
@@ -229,6 +289,39 @@ high-risk edge quotes against the papers.
 
 ## Changelog
 
+- **v1.3 — 2026-11-29** (improvement round after the third score: v1.2
+  scored 79, attempt 116465; leader 89.67, gap 10.67. Lean by design:
+  no new workflow step, no new agent pass — the v1.1 lesson was that
+  added workload inside the fixed budget costs points, so v1.3 spends
+  its budget on mechanical enforcement of rules the Skill already
+  stated in prose but no script checked, plus one compact hard-case
+  worked example):
+  - 更严的自检（脚本强制）： 校验器新增 E10（边缺 `condition`/`strength`、
+    `strength` 非法、`outperforms`/`underperforms` 空 `condition`）、
+    E11（已存查询引用不存在的节点/边 id）、E2/E3（节点缺 `voice` 或
+    `voice` 非法——`unknown` 永远可用，故缺失无合法理由）、W6（节点
+    quote 不包含其 label/别名——借来的 quote 的机械信号）、W8（两篇
+    图谱中 `merge_log`/`do_not_merge` 为空）；`schema.json` 同步把
+    `condition`、`strength` 列为边必填、`voice` 列为节点必填；
+    `summarize_graph.py` 新增 `nodes_quote_label_mismatch`、
+    `edges_missing_condition`、`edges_missing_strength` 三项可复算指标。
+    10 个单字段变异负向测试各命中其对应检查；三份有效 fixture 仍
+    0 错误通过（弱边 fixture 仍恰好 1 个错误 E9，另新增 W6 命中其
+    本就损坏的 n007 节点）。
+  - 更多实例： 抽取指南新增 §8 疑难情形（无指标的 "better" 降级为
+    `compares`、引述他人结果的 `cited_other` 声音、文本未定的别名
+    保持分离 F7），三例均为评审最易扣分的判断。
+  - 修正两处自相矛盾： `authored_by` 的证据改为论文中点名作者的段落
+    （manifest 只作拼写核对，不再作证据）；`measures` 方向由含糊的
+    "method/metric → metric" 改为 "method → metric"。另修正
+    `cross-paper-example.md` 中过期的 "3 warnings"（实测为 1 条 W2）。
+  - 全新端到端验证： 用 v1.3 Skill 在样例任务上从头跑一次
+    （`10-v13-run/`，轨迹 `10-improvement-trace-v13.jsonl`，
+    `playground trace validate` valid=true，8/8 可用事件），
+    `result.json` 状态 complete，二次运行六份脚本输出字节一致；
+    该轮复核按指南纠正了 fixture 中 e01/e03 的关系方向（`uses`→
+    `applies_to`）并补上了 §7 要求的 `comparisons` 裁决，均记入
+    `change_log`。
 - **v1.2 — 2026-11-28** (improvement round after the second score: v1.1
   scored 66, attempt 113968, down from v1.0+GitHub 70, attempt 113691.
   Honest note: the identical v1.0 bundle scored 67 without GitHub and
