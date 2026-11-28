@@ -8,7 +8,7 @@
 | `underperforms` | subject is worse than object on a stated metric/condition | loser → winner | as above, reversed |
 | `supports` | subject evidence backs object claim | evidence/conclusion → conclusion | "these results support …" |
 | `contradicts` | subject evidence conflicts with object claim **on the same defined object/conditions** | evidence → claim | explicit conflict; see note below |
-| `measures` | subject quantifies object | method/metric → metric | "X was measured by …" |
+| `measures` | subject quantifies object | method → metric (what it quantifies) | "X was measured by …" |
 | `reports` | subject (paper/researcher) states object | researcher/paper → conclusion/metric | authors' own statement |
 | `applies_to` | subject method/task applies to object domain/material | method/task → material/task | "X was applied to …" |
 | `is_a` | subject is an instance/kind of object | entity → entity | definition in the paper |
@@ -23,7 +23,9 @@
 - `outperforms` / `underperforms` **must** carry `condition` = metric +
   dataset/sample/setting as stated. A bare "better" with no metric is not
   an `outperforms` edge — use `compares` with the quoted wording, or record
-  it in `unreported`.
+  it in `unreported`. The validator rejects an `outperforms` /
+  `underperforms` edge with an empty `condition` (E10) — see
+  `extraction-guide.md` §8 Case A.
 - `contradicts` is the most misused relation. Two different numbers in two
   different papers are **not** a contradiction: different samples, models,
   datasets, or conditions make them incomparable. Use `contradicts` only
@@ -71,7 +73,11 @@ as quotations to copy into a graph.
 - `is_a` — "Column chromatography is a separation method." A definition in
   the paper, not a textbook fact supplied by the model.
 - `authored_by` — author list in the manifest: paper → researcher. Evidence
-  is the manifest entry, quoted as the author list, not a paragraph claim.
+  is the paragraph of the paper that names the author (e.g. the author
+  paragraph `a-p0`), quoted verbatim — the manifest entry is the
+  cross-check that the name is spelled right, not the evidence itself.
+  A researcher named only in the manifest, in no paragraph, gets no node
+  (see `extraction-guide.md` §1).
 - `cites` — "Sample et al. (2024) first reported CC separation of this
   compound." Subject = the citing paper; object = the cited paper or claim.
 - `defines` — "Column chromatography (hereafter CC) was used throughout."
