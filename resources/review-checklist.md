@@ -35,7 +35,9 @@ re-read.
 - [ ] Re-read in full the quote of every node that answers a query, plus a
       spot-check of ≥5 nodes per paper (all nodes if the graph has ≤20).
       The quote contains the entity in the form labelled, and the
-      `paragraph_id` is the paragraph the quote comes from.
+      `paragraph_id` is the paragraph the quote comes from. The validator's
+      W6 check flags the same mismatch mechanically — a W6 warning means
+      the quote or the label is wrong, not that the check is noisy.
 - [ ] No node is a commonsense concept, a textbook term, or background the
       model knows — every label is traceable to a quoted sentence.
 - [ ] `voice` is right: a claim reported from a citation is `cited_other`,
@@ -75,7 +77,9 @@ re-read.
       `merge_log` (with basis) or `do_not_merge` (with reason). No silent
       default. The validator's E4 duplicate check catches unrecorded
       duplicates; this check catches unrecorded *candidates* (same label,
-      different node, no log entry).
+      different node, no log entry). The validator's W8 check warns when
+      either log is empty in a two-paper graph — an empty log usually means
+      this check was skipped.
 - [ ] Every merge basis is checkable: paper-defined abbreviation, same
       DOI/sample/dataset id, or same paragraph using both forms. "They look
       the same" is not a basis.
